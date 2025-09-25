@@ -1,0 +1,551 @@
+{
+  "cells": [
+    {
+      "cell_type": "code",
+      "source": [
+        "import joblib, os,json, numpy as np, pandas as pd"
+      ],
+      "outputs": [],
+      "execution_count": 69,
+      "metadata": {}
+    },
+    {
+      "cell_type": "markdown",
+      "source": [
+        "# Deploy Online endpoint"
+      ],
+      "metadata": {}
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "from azure.ai.ml import MLClient\n",
+        "from azure.ai.ml.entities import Model, ManagedOnlineEndpoint, ManagedOnlineDeployment, Environment, CodeConfiguration\n",
+        "from azure.ai.ml.constants import AssetTypes\n",
+        "from azure.identity import AzureCliCredential\n",
+        "import os\n",
+        "import json\n",
+        "import subprocess\n",
+        "\n",
+        "# Step 1: Initialize MLClient\n",
+        "credential = AzureCliCredential()\n",
+        "ml_client = MLClient(\n",
+        "    credential=credential,\n",
+        "    subscription_id=\"b881baa6-f631-459e-81a7-2cdd957fb706\",\n",
+        "    resource_group_name=\"AIML\",\n",
+        "    workspace_name=\"azml\"\n",
+        ")"
+      ],
+      "outputs": [
+        {
+          "output_type": "stream",
+          "name": "stderr",
+          "text": "Overriding of current TracerProvider is not allowed\nOverriding of current LoggerProvider is not allowed\nOverriding of current MeterProvider is not allowed\nAttempting to instrument while already instrumented\nAttempting to instrument while already instrumented\nAttempting to instrument while already instrumented\nAttempting to instrument while already instrumented\nAttempting to instrument while already instrumented\nAttempting to instrument while already instrumented\n"
+        }
+      ],
+      "execution_count": 99,
+      "metadata": {}
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "# Step 2: Delete old environment versions to avoid caching\n",
+        "try:\n",
+        "    for version in [\"1\", \"2\", \"3\"]:\n",
+        "        subprocess.run(\n",
+        "            [\"az\", \"ml\", \"environment\", \"delete\", \"--name\", \"iris-inference-env\", \"--version\", version,\n",
+        "             \"--resource-group\", \"AIML\", \"--workspace-name\", \"azml\"],\n",
+        "            check=False\n",
+        "        )\n",
+        "        print(f\"Attempted to delete iris-inference-env:{version}\")\n",
+        "except Exception as e:\n",
+        "    print(f\"Error deleting old environments: {e}\")"
+      ],
+      "outputs": [
+        {
+          "output_type": "stream",
+          "name": "stderr",
+          "text": "\n**************************************************************************************************************\n* WARNING:                                                                                                   *\n* Extension \"azure-cli-ml\" cannot be used along with extension \"ml\". This may result in unexpected behaviour.*\n* Please remove azure-cli-ml extension by running  \"az extension remove -n azure-cli-ml                      *\n**************************************************************************************************************\n                \nERROR: 'delete' is misspelled or not recognized by the system.\n\nExamples from AI knowledge base:\nhttps://aka.ms/cli_ref\nRead more about the command in reference docs\n"
+        },
+        {
+          "output_type": "stream",
+          "name": "stdout",
+          "text": "Attempted to delete iris-inference-env:1\n"
+        },
+        {
+          "output_type": "stream",
+          "name": "stderr",
+          "text": "\n**************************************************************************************************************\n* WARNING:                                                                                                   *\n* Extension \"azure-cli-ml\" cannot be used along with extension \"ml\". This may result in unexpected behaviour.*\n* Please remove azure-cli-ml extension by running  \"az extension remove -n azure-cli-ml                      *\n**************************************************************************************************************\n                \n\n**************************************************************************************************************\n* WARNING:                                                                                                   *\n* Extension \"azure-cli-ml\" cannot be used along with extension \"ml\". This may result in unexpected behaviour.*\n* Please remove azure-cli-ml extension by running  \"az extension remove -n azure-cli-ml                      *\n**************************************************************************************************************\n                \nERROR: 'delete' is misspelled or not recognized by the system.\n\nExamples from AI knowledge base:\nhttps://aka.ms/cli_ref\nRead more about the command in reference docs\n"
+        },
+        {
+          "output_type": "stream",
+          "name": "stdout",
+          "text": "Attempted to delete iris-inference-env:2\n"
+        },
+        {
+          "output_type": "stream",
+          "name": "stderr",
+          "text": "\n**************************************************************************************************************\n* WARNING:                                                                                                   *\n* Extension \"azure-cli-ml\" cannot be used along with extension \"ml\". This may result in unexpected behaviour.*\n* Please remove azure-cli-ml extension by running  \"az extension remove -n azure-cli-ml                      *\n**************************************************************************************************************\n                \n\n**************************************************************************************************************\n* WARNING:                                                                                                   *\n* Extension \"azure-cli-ml\" cannot be used along with extension \"ml\". This may result in unexpected behaviour.*\n* Please remove azure-cli-ml extension by running  \"az extension remove -n azure-cli-ml                      *\n**************************************************************************************************************\n                \nERROR: 'delete' is misspelled or not recognized by the system.\n\nExamples from AI knowledge base:\nhttps://aka.ms/cli_ref\nRead more about the command in reference docs\n"
+        },
+        {
+          "output_type": "stream",
+          "name": "stdout",
+          "text": "Attempted to delete iris-inference-env:3\n"
+        }
+      ],
+      "execution_count": 100,
+      "metadata": {}
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "# Step 3: Register the model\n",
+        "model_path = \"/home/azureuser/cloudfiles/code/outputs/iris_model.pkl\"\n",
+        "if not os.path.exists(model_path):\n",
+        "    raise FileNotFoundError(f\"Model file not found at {model_path}\")\n",
+        "\n",
+        "model = Model(\n",
+        "    path=model_path,\n",
+        "    name=\"iris-model\",\n",
+        "    description=\"Iris classification model\",\n",
+        "    type=AssetTypes.CUSTOM_MODEL\n",
+        ")\n",
+        "try:\n",
+        "    registered_model = ml_client.models.create_or_update(model)\n",
+        "    print(\"Model registered successfully\")\n",
+        "except Exception as e:\n",
+        "    print(f\"Model registration failed: {e}\")\n",
+        "    raise"
+      ],
+      "outputs": [
+        {
+          "output_type": "stream",
+          "name": "stdout",
+          "text": "Model registered successfully\n"
+        }
+      ],
+      "execution_count": 101,
+      "metadata": {}
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "# Step 4: Create the environment\n",
+        "env_name = \"iris-inference-env\"\n",
+        "env_version = \"2\"  # New version to ensure fresh build\n",
+        "env_yml_path = \"/home/azureuser/cloudfiles/code/env.yml\"\n",
+        "if not os.path.exists(env_yml_path):\n",
+        "    env_yml_content = \"\"\"\n",
+        "name: iris-inference-env\n",
+        "channels:\n",
+        "  - defaults\n",
+        "  - conda-forge\n",
+        "dependencies:\n",
+        "  - python=3.9\n",
+        "  - scikit-learn\n",
+        "  - pandas\n",
+        "  - numpy\n",
+        "  - pip\n",
+        "  - pip:\n",
+        "      - joblib\n",
+        "      - scikit-learn==1.3.2\n",
+        "      - numpy>=1.19.0\n",
+        "      - joblib>=1.0.0\n",
+        "      - azureml-inference-server-http>=1.0.0\n",
+        "    \"\"\"\n",
+        "    with open(env_yml_path, \"w\") as f:\n",
+        "        f.write(env_yml_content)\n",
+        "    print(f\"Created env.yml at {env_yml_path}\")"
+      ],
+      "outputs": [],
+      "execution_count": 103,
+      "metadata": {}
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "env = Environment(\n",
+        "    name=env_name,\n",
+        "    version=env_version,\n",
+        "    image=\"mcr.microsoft.com/azureml/openmpi4.1.0-ubuntu20.04\",\n",
+        "    conda_file=env_yml_path,\n",
+        "    description=\"Environment for Iris model inference\"\n",
+        ")\n",
+        "try:\n",
+        "    ml_client.environments.create_or_update(env)\n",
+        "    print(f\"Environment {env_name}:{env_version} created successfully\")\n",
+        "except Exception as e:\n",
+        "    print(f\"Environment creation failed: {e}\")\n",
+        "    raise"
+      ],
+      "outputs": [
+        {
+          "output_type": "stream",
+          "name": "stdout",
+          "text": "Environment iris-inference-env:2 created successfully\n"
+        }
+      ],
+      "execution_count": 104,
+      "metadata": {}
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "# Step 5: Create or update the online endpoint\n",
+        "endpoint_name = \"iris-realtime-endpoint\"\n",
+        "endpoint = ManagedOnlineEndpoint(\n",
+        "    name=endpoint_name,\n",
+        "    description=\"Real-time endpoint for Iris model inference\",\n",
+        "    auth_mode=\"key\",\n",
+        "    location=\"southeastasia\"\n",
+        ")\n",
+        "try:\n",
+        "    ml_client.online_endpoints.begin_create_or_update(endpoint).result()\n",
+        "    print(\"Endpoint created successfully\")\n",
+        "except Exception as e:\n",
+        "    print(f\"Endpoint creation failed: {e}\")\n",
+        "    raise"
+      ],
+      "outputs": [
+        {
+          "output_type": "stream",
+          "name": "stdout",
+          "text": "Endpoint created successfully\n"
+        }
+      ],
+      "execution_count": 105,
+      "metadata": {}
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "# Step 6: Verify or create the scoring script\n",
+        "scoring_script_path = \"/home/azureuser/cloudfiles/code/score.py\"\n",
+        "if not os.path.exists(scoring_script_path):\n",
+        "    score_py_content = \"\"\"\n",
+        "import os\n",
+        "import json\n",
+        "import joblib\n",
+        "import numpy as np\n",
+        "\n",
+        "def init():\n",
+        "    global model\n",
+        "    model_path = os.path.join(os.getenv('AZUREML_MODEL_DIR'), 'iris_model.pkl')\n",
+        "    try:\n",
+        "        model = joblib.load(model_path)\n",
+        "        print(f\"Model loaded from {model_path}\")\n",
+        "    except Exception as e:\n",
+        "        print(f\"Model loading failed: {e}\")\n",
+        "        raise\n",
+        "\n",
+        "def run(raw_data):\n",
+        "    try:\n",
+        "        if isinstance(raw_data, str):\n",
+        "            payload = json.loads(raw_data)\n",
+        "        else:\n",
+        "            payload = raw_data\n",
+        "        data = payload.get(\"data\") or payload.get(\"input_data\", {}).get(\"data\")\n",
+        "        if not data:\n",
+        "            raise ValueError(\"Input data is missing or incorrectly formatted\")\n",
+        "        X = np.array(data)\n",
+        "        if X.ndim != 2 or X.shape[1] != 4:\n",
+        "            raise ValueError(\"Input data must be a 2D array with 4 features\")\n",
+        "        y_pred = model.predict(X).tolist()\n",
+        "        return json.dumps({\"predictions\": y_pred})\n",
+        "    except Exception as e:\n",
+        "        return json.dumps({\"error\": str(e)})\n",
+        "    \"\"\"\n",
+        "    with open(scoring_script_path, \"w\") as f:\n",
+        "        f.write(score_py_content)\n",
+        "    print(f\"Created score.py at {scoring_script_path}\")"
+      ],
+      "outputs": [
+        {
+          "output_type": "stream",
+          "name": "stdout",
+          "text": "Created score.py at /home/azureuser/cloudfiles/code/score.py\n"
+        }
+      ],
+      "execution_count": 109,
+      "metadata": {}
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "# Step 7: Create the online deployment\n",
+        "blue_deployment = ManagedOnlineDeployment(\n",
+        "    name=\"blue\",\n",
+        "    endpoint_name=endpoint_name,\n",
+        "    model=registered_model,\n",
+        "    environment=f\"azureml:{env_name}:{env_version}\",\n",
+        "    instance_type=\"Standard_B1s\",\n",
+        "    instance_count=1,\n",
+        "    code_configuration=CodeConfiguration(code=\"/home/azureuser/cloudfiles/code/\", scoring_script=\"score.py\")\n",
+        ")\n",
+        "try:\n",
+        "    ml_client.online_deployments.begin_create_or_update(blue_deployment).result()\n",
+        "    print(\"Deployment created successfully\")\n",
+        "except Exception as e:\n",
+        "    print(f\"Deployment failed: {e}\")\n",
+        "    # Fetch and print deployment logs for debugging\n",
+        "    try:\n",
+        "        logs = ml_client.online_deployments.get_logs(name=\"blue\", endpoint_name=endpoint_name, lines=100)\n",
+        "        print(\"Deployment logs:\\n\", logs)\n",
+        "    except Exception as log_e:\n",
+        "        print(f\"Failed to retrieve logs: {log_e}\")\n",
+        "    raise"
+      ],
+      "outputs": [
+        {
+          "output_type": "stream",
+          "name": "stderr",
+          "text": "Check: endpoint iris-realtime-endpoint exists\n"
+        },
+        {
+          "output_type": "stream",
+          "name": "stderr",
+          "text": "Uploading code (0.22 MBs): 100%|██████████| 216252/216252 [00:00<00:00, 7961262.43it/s]\n\n\n"
+        },
+        {
+          "output_type": "stream",
+          "name": "stdout",
+          "text": "...........................................Deployment created successfully\n"
+        }
+      ],
+      "execution_count": 110,
+      "metadata": {}
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "import json\n",
+        "import os\n",
+        "import tempfile\n",
+        "\n",
+        "# Step 8: Test the endpoint\n",
+        "try:\n",
+        "    if endpoint_name is None:\n",
+        "        raise ValueError(\"endpoint_name is None\")\n",
+        "    print(f\"Invoking endpoint: {endpoint_name}, deployment: blue\")\n",
+        "\n",
+        "    # Create a temporary JSON file for the request\n",
+        "    request_data = {\"data\": [[5.1, 3.5, 1.4, 0.2]]}\n",
+        "    with tempfile.NamedTemporaryFile(mode='w', suffix='.json', delete=False) as temp_file:\n",
+        "        json.dump(request_data, temp_file)\n",
+        "        temp_file_path = temp_file.name\n",
+        "\n",
+        "    try:\n",
+        "        response = ml_client.online_endpoints.invoke(\n",
+        "            endpoint_name=endpoint_name,\n",
+        "            deployment_name=\"blue\",\n",
+        "            request_file=temp_file_path\n",
+        "        )\n",
+        "        print(\"Endpoint response:\", json.loads(response))\n",
+        "    finally:\n",
+        "        # Clean up temporary file\n",
+        "        os.unlink(temp_file_path)\n",
+        "\n",
+        "except Exception as e:\n",
+        "    print(f\"Endpoint invocation failed: {e}\")\n",
+        "    # Fetch logs for debugging\n",
+        "    try:\n",
+        "        logs = ml_client.online_endpoints.get_logs(name=\"blue\", endpoint_name=endpoint_name, lines=100)\n",
+        "        print(\"Deployment logs:\\n\", logs)\n",
+        "    except Exception as log_e:\n",
+        "        print(f\"Failed to retrieve logs: {log_e}\")\n",
+        "    raise"
+      ],
+      "outputs": [
+        {
+          "output_type": "stream",
+          "name": "stdout",
+          "text": "Invoking endpoint: iris-realtime-endpoint, deployment: blue\nEndpoint response: {\"predictions\": [\"setosa\"]}\n"
+        }
+      ],
+      "execution_count": 116,
+      "metadata": {}
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "import json\n",
+        "import os\n",
+        "import tempfile\n",
+        "import pyodbc\n",
+        "from azure.ai.ml import MLClient\n",
+        "from azure.identity import DefaultAzureCredential\n",
+        "\n",
+        "# Define endpoint_name\n",
+        "endpoint_name = \"iris-realtime-endpoint\"\n",
+        "\n",
+        "try:\n",
+        "    # ML Client\n",
+        "    ml_client = MLClient(\n",
+        "        DefaultAzureCredential(),\n",
+        "        subscription_id=\"b881baa6-f631-459e-81a7-2cdd957fb706\",\n",
+        "        resource_group_name=\"AIML\",\n",
+        "        workspace_name=\"azml\"\n",
+        "    )\n",
+        "\n",
+        "    # SQL Connection\n",
+        "    server = 'free-sql-mi-6864144.public.893360b1005b.database.windows.net,3342'\n",
+        "    database = \"AITests\"\n",
+        "    username = \"sqladmin\"\n",
+        "    password = \"Infant@123456789\"\n",
+        "    driver = \"{ODBC Driver 17 for SQL Server}\"\n",
+        "    conn_str = f\"DRIVER={driver};SERVER={server};DATABASE={database};UID={username};PWD={password}\"\n",
+        "    conn = pyodbc.connect(conn_str)\n",
+        "    cursor = conn.cursor()\n",
+        "\n",
+        "    # Ensure IrisPredictions table exists with necessary columns\n",
+        "    cursor.execute(\"\"\"\n",
+        "        IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'IrisPredictions')\n",
+        "        CREATE TABLE IrisPredictions (\n",
+        "            SepalLength FLOAT,\n",
+        "            SepalWidth FLOAT,\n",
+        "            PetalLength FLOAT,\n",
+        "            PetalWidth FLOAT,\n",
+        "            Species VARCHAR(20),\n",
+        "            Prediction FLOAT\n",
+        "        )\n",
+        "    \"\"\")\n",
+        "    conn.commit()\n",
+        "\n",
+        "    # Fetch data from IrisData where predictions are not in IrisPredictions\n",
+        "    cursor.execute(\"\"\"\n",
+        "        SELECT SepalLength, SepalWidth, PetalLength, PetalWidth, Species \n",
+        "        FROM IrisData \n",
+        "        WHERE NOT EXISTS (\n",
+        "            SELECT 1 FROM IrisPredictions \n",
+        "            WHERE IrisPredictions.SepalLength = IrisData.SepalLength \n",
+        "            AND IrisPredictions.SepalWidth = IrisData.SepalWidth \n",
+        "            AND IrisPredictions.PetalLength = IrisData.PetalLength \n",
+        "            AND IrisPredictions.PetalWidth = IrisData.PetalWidth\n",
+        "        )\n",
+        "    \"\"\")\n",
+        "    rows = cursor.fetchall()\n",
+        "\n",
+        "    if not rows:\n",
+        "        print(\"No new records to process.\")\n",
+        "        if conn:\n",
+        "            conn.close()\n",
+        "        exit()\n",
+        "\n",
+        "    # Get Endpoint Details\n",
+        "    endpoint = ml_client.online_endpoints.get(endpoint_name)\n",
+        "    keys = ml_client.online_endpoints.get_keys(name=endpoint_name)\n",
+        "    key = keys.primary_key\n",
+        "    headers = {\"Authorization\": f\"Bearer {key}\", \"Content-Type\": \"application/json\"}\n",
+        "\n",
+        "    # Process Each Record and Insert into IrisPredictions\n",
+        "    label_map = {\"setosa\": 0, \"versicolor\": 1, \"virginica\": 2}\n",
+        "\n",
+        "    for row in rows:\n",
+        "        sepal_length, sepal_width, petal_length, petal_width, species = row\n",
+        "        request_data = {\"data\": [[sepal_length, sepal_width, petal_length, petal_width]]}\n",
+        "\n",
+        "        with tempfile.NamedTemporaryFile(mode='w', suffix='.json', delete=False) as temp_file:\n",
+        "            json.dump(request_data, temp_file)\n",
+        "            temp_file_path = temp_file.name\n",
+        "\n",
+        "        try:\n",
+        "            response = ml_client.online_endpoints.invoke(\n",
+        "                endpoint_name=endpoint_name,\n",
+        "                deployment_name=\"blue\",\n",
+        "                request_file=temp_file_path\n",
+        "            )\n",
+        "            # Debug: Print raw response and its type\n",
+        "            print(f\"Raw response for ({sepal_length}, {sepal_width}, {petal_length}, {petal_width}): {response} (type: {type(response)})\")\n",
+        "            \n",
+        "            # Parse response\n",
+        "            parsed_response = response if isinstance(response, dict) else json.loads(response) if isinstance(response, str) else {}\n",
+        "            print(f\"Parsed response: {parsed_response} (type: {type(parsed_response)})\")\n",
+        "            \n",
+        "            # Extract prediction with fallback\n",
+        "            prediction = 0\n",
+        "            if isinstance(parsed_response, dict) and \"predictions\" in parsed_response and parsed_response[\"predictions\"]:\n",
+        "                prediction = label_map.get(parsed_response[\"predictions\"][0], 0)\n",
+        "            else:\n",
+        "                print(f\"Warning: Invalid prediction format for {row}, using fallback 0\")\n",
+        "\n",
+        "            cursor.execute(\n",
+        "                \"INSERT INTO IrisPredictions (SepalLength, SepalWidth, PetalLength, PetalWidth, Species, Prediction) VALUES (?, ?, ?, ?, ?, ?)\",\n",
+        "                (sepal_length, sepal_width, petal_length, petal_width, species, prediction)\n",
+        "            )\n",
+        "            conn.commit()\n",
+        "            print(f\"Inserted ({sepal_length}, {sepal_width}, {petal_length}, {petal_width}) with Prediction = {prediction}\")\n",
+        "        except Exception as e:\n",
+        "            print(f\"Failed for ({sepal_length}, {sepal_width}, {petal_length}, {petal_width}): {e}\")\n",
+        "        finally:\n",
+        "            os.unlink(temp_file_path)\n",
+        "\n",
+        "    print(f\"✅ Processed {len(rows)} records and updated IrisPredictions.\")\n",
+        "\n",
+        "except Exception as e:\n",
+        "    print(f\"Process failed: {e}\")\n",
+        "    raise\n",
+        "finally:\n",
+        "    if conn and not conn.closed:\n",
+        "        conn.close()"
+      ],
+      "outputs": [
+        {
+          "output_type": "stream",
+          "name": "stderr",
+          "text": "Overriding of current TracerProvider is not allowed\nOverriding of current LoggerProvider is not allowed\nOverriding of current MeterProvider is not allowed\nAttempting to instrument while already instrumented\n"
+        },
+        {
+          "output_type": "stream",
+          "name": "stderr",
+          "text": "Attempting to instrument while already instrumented\nAttempting to instrument while already instrumented\nAttempting to instrument while already instrumented\nAttempting to instrument while already instrumented\nAttempting to instrument while already instrumented\n"
+        },
+        {
+          "output_type": "stream",
+          "name": "stdout",
+          "text": "Raw response for (5.1, 3.5, 1.4, 0.2): \"{\\\"predictions\\\": [\\\"setosa\\\"]}\" (type: <class 'str'>)\nParsed response: {\"predictions\": [\"setosa\"]} (type: <class 'str'>)\nWarning: Invalid prediction format for (5.1, 3.5, 1.4, 0.2, 'setosa'), using fallback 0\nInserted (5.1, 3.5, 1.4, 0.2) with Prediction = 0\nRaw response for (4.9, 3.0, 1.4, 0.2): \"{\\\"predictions\\\": [\\\"setosa\\\"]}\" (type: <class 'str'>)\nParsed response: {\"predictions\": [\"setosa\"]} (type: <class 'str'>)\nWarning: Invalid prediction format for (4.9, 3.0, 1.4, 0.2, 'setosa'), using fallback 0\nInserted (4.9, 3.0, 1.4, 0.2) with Prediction = 0\nRaw response for (4.7, 3.2, 1.3, 0.2): \"{\\\"predictions\\\": [\\\"setosa\\\"]}\" (type: <class 'str'>)\nParsed response: {\"predictions\": [\"setosa\"]} (type: <class 'str'>)\nWarning: Invalid prediction format for (4.7, 3.2, 1.3, 0.2, 'setosa'), using fallback 0\nInserted (4.7, 3.2, 1.3, 0.2) with Prediction = 0\nRaw response for (4.6, 3.1, 1.5, 0.2): \"{\\\"predictions\\\": [\\\"setosa\\\"]}\" (type: <class 'str'>)\nParsed response: {\"predictions\": [\"setosa\"]} (type: <class 'str'>)\nWarning: Invalid prediction format for (4.6, 3.1, 1.5, 0.2, 'setosa'), using fallback 0\nInserted (4.6, 3.1, 1.5, 0.2) with Prediction = 0\nRaw response for (5.0, 3.6, 1.4, 0.2): \"{\\\"predictions\\\": [\\\"setosa\\\"]}\" (type: <class 'str'>)\nParsed response: {\"predictions\": [\"setosa\"]} (type: <class 'str'>)\nWarning: Invalid prediction format for (5.0, 3.6, 1.4, 0.2, 'setosa'), using fallback 0\nInserted (5.0, 3.6, 1.4, 0.2) with Prediction = 0\nRaw response for (5.4, 3.9, 1.7, 0.4): \"{\\\"predictions\\\": [\\\"setosa\\\"]}\" (type: <class 'str'>)\nParsed response: {\"predictions\": [\"setosa\"]} (type: <class 'str'>)\nWarning: Invalid prediction format for (5.4, 3.9, 1.7, 0.4, 'setosa'), using fallback 0\nInserted (5.4, 3.9, 1.7, 0.4) with Prediction = 0\nRaw response for (4.6, 3.4, 1.4, 0.3): \"{\\\"predictions\\\": [\\\"setosa\\\"]}\" (type: <class 'str'>)\nParsed response: {\"predictions\": [\"setosa\"]} (type: <class 'str'>)\nWarning: Invalid prediction format for (4.6, 3.4, 1.4, 0.3, 'setosa'), using fallback 0\nInserted (4.6, 3.4, 1.4, 0.3) with Prediction = 0\nRaw response for (5.0, 3.4, 1.5, 0.2): \"{\\\"predictions\\\": [\\\"setosa\\\"]}\" (type: <class 'str'>)\nParsed response: {\"predictions\": [\"setosa\"]} (type: <class 'str'>)\nWarning: Invalid prediction format for (5.0, 3.4, 1.5, 0.2, 'setosa'), using fallback 0\nInserted (5.0, 3.4, 1.5, 0.2) with Prediction = 0\nRaw response for (4.4, 2.9, 1.4, 0.2): \"{\\\"predictions\\\": [\\\"setosa\\\"]}\" (type: <class 'str'>)\nParsed response: {\"predictions\": [\"setosa\"]} (type: <class 'str'>)\nWarning: Invalid prediction format for (4.4, 2.9, 1.4, 0.2, 'setosa'), using fallback 0\nInserted (4.4, 2.9, 1.4, 0.2) with Prediction = 0\nRaw response for (4.9, 3.1, 1.5, 0.1): \"{\\\"predictions\\\": [\\\"setosa\\\"]}\" (type: <class 'str'>)\nParsed response: {\"predictions\": [\"setosa\"]} (type: <class 'str'>)\nWarning: Invalid prediction format for (4.9, 3.1, 1.5, 0.1, 'setosa'), using fallback 0\nInserted (4.9, 3.1, 1.5, 0.1) with Prediction = 0\nRaw response for (5.4, 3.7, 1.5, 0.2): \"{\\\"predictions\\\": [\\\"setosa\\\"]}\" (type: <class 'str'>)\nParsed response: {\"predictions\": [\"setosa\"]} (type: <class 'str'>)\nWarning: Invalid prediction format for (5.4, 3.7, 1.5, 0.2, 'setosa'), using fallback 0\nInserted (5.4, 3.7, 1.5, 0.2) with Prediction = 0\nRaw response for (4.8, 3.4, 1.6, 0.2): \"{\\\"predictions\\\": [\\\"setosa\\\"]}\" (type: <class 'str'>)\nParsed response: {\"predictions\": [\"setosa\"]} (type: <class 'str'>)\nWarning: Invalid prediction format for (4.8, 3.4, 1.6, 0.2, 'setosa'), using fallback 0\nInserted (4.8, 3.4, 1.6, 0.2) with Prediction = 0\n"
+        }
+      ],
+      "execution_count": null,
+      "metadata": {}
+    },
+    {
+      "cell_type": "code",
+      "source": [],
+      "outputs": [],
+      "execution_count": null,
+      "metadata": {}
+    }
+  ],
+  "metadata": {
+    "kernel_info": {
+      "name": "python38-azureml"
+    },
+    "kernelspec": {
+      "display_name": "Python 3.10 - AzureML",
+      "language": "python",
+      "name": "python38-azureml"
+    },
+    "language_info": {
+      "codemirror_mode": {
+        "name": "ipython",
+        "version": 3
+      },
+      "file_extension": ".py",
+      "mimetype": "text/x-python",
+      "name": "python",
+      "nbconvert_exporter": "python",
+      "pygments_lexer": "ipython3",
+      "version": "3.10.11"
+    },
+    "microsoft": {
+      "ms_spell_check": {
+        "ms_spell_check_language": "en"
+      }
+    },
+    "nteract": {
+      "version": "nteract-front-end@1.0.0"
+    }
+  },
+  "nbformat": 4,
+  "nbformat_minor": 2
+}
